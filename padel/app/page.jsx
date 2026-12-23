@@ -42,7 +42,45 @@ function Court() { return <svg className="court" viewBox="0 0 400 220" aria-hidd
 <circle cx="302" cy="143" r="8"/>
 </g>
 </svg>; }
+function PlayerStats({ id, players, matches, days, seasons, initialSeason, onClose }) {
+    const [period, setPeriod] = useState(initialSeason || 'all');
+    const [compare, setCompare] = useState('');
+    const names = Object.fromEntries(players.map(p => [p.id, p.name]));
+    const dayMap = Object.fromEntries(days.filter(d => d.status === 'completed').map(d => [d.id, d]));
+    const rows = matches.filter(m => dayMap[m.day_id] && (period === 'all' || dayMap[m.day_id].season_id === period) && m.score_a != null && m.score_b != null && [m.a1,m.a2,m.b1,m.b2].includes(id)).sort((a,b) => dayMap[a.day_id].play_date.localeCompare(dayMap[b.day_id].play_date) || a.round-b.round || a.court-b.court).map(m => {
+        const a = [m.a1,m.a2], b = [m.b1,m.b2], left = a.includes(id);
+        const scored = Number(left ? m.score_a : m.score_b), conceded = Number(left ? m.score_b : m.score_a);
+        return { ...m, scored, conceded, result: scored > conceded ? 'V' : scored === conceded ? 'U' : 'T', partner: (left ? a : b).find(x => x !== id), opponents: left ? b : a };
+    });
+    const summarize = list => ({ n:list.length, wins:list.filter(r=>r.result==='V').length, draws:list.filter(r=>r.result==='U').length, losses:list.filter(r=>r.result==='T').length });
+    const total = summarize(rows), points = total.wins*3+total.draws;
+    const pct = (n,d) => d ? Math.round(n/d*100)+'%' : '—';
+    const relations = kind => players.filter(p=>p.id!==id).map(p=>({id:p.id,name:p.name,...summarize(rows.filter(r=>kind==='partner'?r.partner===p.id:r.opponents.includes(p.id)))})).filter(p=>p.n);
+    const partners = relations('partner'), opponents = relations('opponent');
+    const rank = (list,key) => [...list].filter(p=>p.n>=3).sort((a,b)=>b[key]/b.n-a[key]/a.n || b.n-a.n || a.name.localeCompare(b.name))[0];
+    const streak = result => {let max=0,run=0;for(const r of rows){run=r.result===result?run+1:0;max=Math.max(max,run)}return max};
+    const best = [...rows].filter(r=>r.result==='V').sort((a,b)=>(b.scored-b.conceded)-(a.scored-a.conceded))[0];
+    const worst = [...rows].filter(r=>r.result==='T').sort((a,b)=>(a.scored-a.conceded)-(b.scored-b.conceded))[0];
+    const tile = (label,value) => <div style={{padding:12,border:'1px solid #d5dacd',borderRadius:10}}><small className="muted">{label}</small><div style={{fontSize:24,fontWeight:700}}>{value}</div></div>;
+    const relationTable = list => <div style={{overflowX:'auto'}}><table><thead><tr><th>Spiller</th><th>Kampe</th><th>V</th><th>U</th><th>T</th><th>Sejre</th></tr></thead><tbody>{[...list].sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.n}</td><td>{p.wins}</td><td>{p.draws}</td><td>{p.losses}</td><td>{pct(p.wins,p.n)}</td></tr>)}</tbody></table></div>;
+    const highlight = (label,p,key) => <div className="historyrow"><span>{label}</span><b>{p?`${p.name} · ${pct(p[key],p.n)}`:'For få kampe'}</b></div>;
+    let cumulative=0; const curve=rows.map(r=>cumulative+=r.result==='V'?3:r.result==='U'?1:0);
+    return <div className="overlay" style={{zIndex:100}}><section className="modal" role="dialog" aria-modal="true" aria-label="Spillerstatistik" style={{maxHeight:'90vh',overflowY:'auto',width:'min(720px, 96vw)'}}>
+        <div className="heading"><h2>{names[id]} · Statistik</h2><button onClick={onClose}>Luk</button></div>
+        <select aria-label="Sæson" value={period} onChange={e=>setPeriod(e.target.value)}><option value="all">Alle sæsoner</option>{[...seasons].sort((a,b)=>b.year-a.year||b.half-a.half).map(s=><option key={s.id} value={s.id}>{s.year} · {s.half===1?'Jan – juni':'Juli – dec'}</option>)}</select>
+        <p className="muted">Kun afsluttede spilledage.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>{tile('Kampe',total.n)}{tile('Sejrsprocent',pct(total.wins,total.n))}{tile('Point',points)}{tile('Spilledage',new Set(rows.map(r=>r.day_id)).size)}{tile('V / U / T',`${total.wins} / ${total.draws} / ${total.losses}`)}{tile('Partidifference',rows.reduce((s,r)=>s+r.scored-r.conceded,0))}{tile('Point pr. kamp',total.n?(points/total.n).toFixed(2):'—')}{tile('Partier pr. kamp',total.n?(rows.reduce((s,r)=>s+r.scored,0)/total.n).toFixed(2):'—')}</div>
+        <h3>Seneste form</h3><div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{rows.slice(-10).map(r=><span key={r.id} title={`${r.scored}–${r.conceded}`} style={{background:r.result==='V'?'#398052':r.result==='T'?'#bd4848':'#777',color:'white',borderRadius:20,padding:'6px 10px'}}>{r.result}</span>)}</div>
+        <h3>Pointudvikling</h3>{curve.length>0?<svg viewBox="0 0 320 100" style={{width:'100%',maxHeight:160}} role="img" aria-label="Samlede point over tid"><path d="M10 10V90H310" fill="none" stroke="#aaa"/><polyline fill="none" stroke="#648c43" strokeWidth="3" points={[0,...curve].map((v,i)=>`${10+300*i/curve.length},${90-75*v/Math.max(1,...curve)}`).join(' ')}/><text x="12" y="12" fontSize="10">{points} point</text></svg>:<p>Ingen kampe endnu.</p>}
+        <h3>Rekorder</h3>{highlight('Bedste makker',rank(partners,'wins'),'wins')}{highlight('Værste makker',rank(partners,'losses'),'losses')}{highlight('Største nemesis',rank(opponents,'losses'),'losses')}{highlight('Favoritmodstander',rank(opponents,'wins'),'wins')}<small className="muted">Mindst 3 kampe for at kvalificere sig.</small>
+        <div className="historyrow"><span>Længste sejrsstime</span><b>{streak('V')}</b></div><div className="historyrow"><span>Længste nederlagsstime</span><b>{streak('T')}</b></div><div className="historyrow"><span>Største sejr</span><b>{best?`${best.scored}–${best.conceded}`:'—'}</b></div><div className="historyrow"><span>Største nederlag</span><b>{worst?`${worst.scored}–${worst.conceded}`:'—'}</b></div>
+        <h3>Makkere</h3>{relationTable(partners)}<h3>Modstandere</h3>{relationTable(opponents)}
+        <h3>Sammenlign spiller</h3><select value={compare} onChange={e=>setCompare(e.target.value)}><option value="">Vælg spiller</option>{players.filter(p=>p.id!==id).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>{compare&&<><h4>Som makkere</h4>{relationTable(partners.filter(p=>p.id===compare))}<h4>Mod hinanden</h4>{relationTable(opponents.filter(p=>p.id===compare))}</>}
+    </section></div>;
+}
+
 export default function Page() {
+    const [statsPlayer, setStatsPlayer] = useState(null);
     const [session, S] = useState(null), [ready, Y] = useState(false), [email, E] = useState(''), [password, P] = useState(''), [msg, M] = useState(''), [data, D] = useState({}), [season, Q] = useState(''), [slots, U] = useState(Array(8).fill('')), [rounds, R] = useState(4), [games, G] = useState([]), [draft, F] = useState({}), [tab, T] = useState('Kampprogram'), [filter, V] = useState(0), [history, H] = useState(false), [members, B] = useState(false), [day, J] = useState(null), [newDate, ND] = useState(''), [busy, BB] = useState(false), [deadlineInput, DI] = useState(''), [contact, C] = useState(null), [amount, A] = useState(''), [deleteTarget, DT] = useState(null), [saved, SV] = useState({}), [invite, IV] = useState(false), [qr, QR] = useState('');
     const openedInvite = useRef(false);
     const requestedOnce = useRef(null);
@@ -168,7 +206,7 @@ export default function Page() {
 <tbody>{rows.map((s, i) => <tr key={s.player_id}>
 <td>{i + 1}</td>
 <td>
-<strong>{s.name}</strong>{isSeason && <small className="sub">{s.days} spilledage</small>}</td>
+<button style={{padding:0,border:0,background:"transparent",color:"inherit",fontWeight:700,textDecoration:"underline"}} onClick={()=>setStatsPlayer(s.player_id)}>{s.name}</button>{isSeason && <small className="sub">{s.days} spilledage</small>}</td>
 <td>{s.matches}</td>
 <td>
 <b>{s.points}</b>
@@ -184,6 +222,7 @@ export default function Page() {
 <p>{body}</p>
 </div>;
     return <>
+{statsPlayer && session && myMember && <PlayerStats key={statsPlayer} id={statsPlayer} players={players} matches={allMatches} days={days} seasons={data.seasons||[]} initialSeason={season} onClose={()=>setStatsPlayer(null)}/>}
 <div className="topbar">
 <div>
 <b>▥ &nbsp; Torsdags Padel</b>{session && <button onClick={() => H(true)}>◷ Spillehistorik</button>}</div>
@@ -335,7 +374,7 @@ export default function Page() {
 <div>
 <b>{p.name}</b>
 <small className="sub">{p.fixed_member ? 'Fast medlem' : 'Gæst'}</small>{p.email && <small className="sub">{p.email}</small>}{p.phone && <small className="sub">{p.phone}</small>}</div>
-<button onClick={() => C({ ...p })}>Rediger</button>
+<div><button onClick={()=>setStatsPlayer(p.id)}>Statistik</button> <button onClick={() => C({ ...p })}>Rediger</button></div>
 </div>)}</>}{members && contact && <div className="contactedit">
 <h3>Rediger {contact.name}</h3>
 <label>Mail<input type="email" value={contact.email || ''} onChange={e => C({ ...contact, email: e.target.value })}/>
