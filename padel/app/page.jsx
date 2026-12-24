@@ -409,7 +409,7 @@ export default function Page() {
 <div>
 <b>{p.name}</b>
 <small className="sub">{p.fixed_member ? 'Fast medlem' : 'Gæst'}</small>{p.email && <small className="sub">{p.email}</small>}{p.phone && <small className="sub">{p.phone}</small>}</div>
-<div><button onClick={()=>setStatsPlayer(p.id)}>Statistik</button> <button onClick={() => C({ ...p })}>Rediger</button>{myMember==='57e76079-4fb3-48ae-9925-80f47baad613' && p.id!==myMember && <button className="danger" disabled={busy} onClick={()=>{if(window.confirm("Fjern "+p.name+"? Historiske resultater bevares."))action(async()=>{await rpc("archive_player",{p_player:p.id});await load();});}}>Fjern</button>}</div>
+<div><button onClick={()=>setStatsPlayer(p.id)}>Statistik</button> <button onClick={() => C({ ...p })}>Rediger</button></div>
 </div>)}</>}{members && contact && <div className="contactedit">
 <h3>Rediger {contact.name}</h3>
 <label>Mail<input type="email" value={contact.email || ''} onChange={e => C({ ...contact, email: e.target.value })}/>
@@ -417,6 +417,7 @@ export default function Page() {
 <label>Telefon<input type="tel" value={contact.phone || ''} onChange={e => C({ ...contact, phone: e.target.value })}/>
 </label>
 <button disabled={busy} onClick={saveContact}>Gem</button> <button onClick={() => C(null)}>Annuller</button>
+<div style={{marginTop:16}}>{myMember==='57e76079-4fb3-48ae-9925-80f47baad613' && contact.id!==myMember && <button className="danger" disabled={busy} onClick={()=>{if(window.confirm("Fjern "+contact.name+"? Historiske resultater bevares."))action(async()=>{await rpc("archive_player",{p_player:contact.id});await load();C(null);});}}>Fjern spiller</button>}</div>
 </div>}</section>
 </div>}{invite && <div className="overlay">
 <section className="modal" role="dialog" aria-modal="true">
