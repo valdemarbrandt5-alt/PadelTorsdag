@@ -115,8 +115,7 @@ export default function Page() {
     const [guest, SG] = useState(''), [guestName, GN] = useState(''), [memberTab, MT] = useState(true), [signup, SU] = useState(false), [claim, CL] = useState(''), [claimNames, CN] = useState([]), [myMember, MM] = useState(null), [requests, RQ] = useState([]), [profilePhone, PP] = useState('');
     useEffect(()=>{setCalendarConnected(false);setCalendarLink('');if(myMember){try{setCalendarConnected(localStorage.getItem('padel-calendar-'+myMember)==='1');}catch{}}},[myMember]);
     function rememberCalendar(){setCalendarConnected(true);try{localStorage.setItem('padel-calendar-'+myMember,'1');}catch{}}
-    async function load() { const membership = await db.from('memberships').select('player_id').maybeSingle(); MM(membership.data?.player_id || null); const req = await db.rpc('list_profile_requests'); RQ(req.data || []); const tables = ['players', 'seasons', 'play_days', 'season_standings', 'matches', 'registrations', 'payments', 'payment_requests']; const results = await Promise.all(tables.map(t => db.from(t).select('*'))); D(Object.fromEntries(tables.map((t, i) => [t, results[i].data || []]))); if (results.some(x => x.error))
-        M(results.find(x => x.error).error.message); Q(s => s || results[1].data?.find(x => x.year === 2026 && x.half === 2)?.id || results[1].data?.[0]?.id || ''); }
+    async function load() { const membership = await db.from('memberships').select('player_id').maybeSingle(); MM(membership.data?.player_id || null); const req = await db.rpc('list_profile_requests'); RQ(req.data || []); const tables = ['players', 'seasons', 'play_days', 'season_standings', 'matches', 'registrations', 'payments', 'payment_requests']; const results = await Promise.all(tables.map(t => db.from(t).select('*'))); D(Object.fromEntries(tables.map((t, i) => [t, results[i].data || []]))); if (membership.error) M('Medlemsprofil: '+membership.error.message); else if (membership.data && results.some(x => x.error)) M(results.find(x => x.error).error.message); Q(s => s || results[1].data?.find(x => x.year === 2026 && x.half === 2)?.id || results[1].data?.[0]?.id || ''); }
     useEffect(() => { if (!db) {
         Y(true);
         return;
@@ -137,7 +136,31 @@ export default function Page() {
     useEffect(()=>{if(!day||!['planned','active'].includes(day.status))return;const timer=setInterval(()=>{const n=new Date();const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(n);if(local!==day.play_date)return;for(const a of day.round_alarms||[]){const k=day.id+':'+a.round+':'+a.time;if(a.enabled&&clock(n)===a.time&&!fired.current.has(k)&&alarmAudio.current?.state==='running'){fired.current.add(k);const ctx=alarmAudio.current;for(let i=0;i<5;i++){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.value=.18;o.connect(g);g.connect(ctx.destination);o.start(ctx.currentTime+i*.5);o.stop(ctx.currentTime+i*.5+.35);}try{navigator.vibrate?.([300,150,300]);}catch{}M('Runde '+a.round+' er slut!');}}},1000);return()=>clearInterval(timer);},[day]);
     async function enableAlarm(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Lyd understøttes ikke');alarmAudio.current ||= new AC();await alarmAudio.current.resume();M('Alarmlyd aktiveret mens appen er åben');}catch(e){M(e.message);}}
     function normalizePhone(value) { let digits = value.replace(/\D/g, ''); if (digits.length === 12 && digits.startsWith('0045')) digits = digits.slice(4); if (digits.length === 10 && digits.startsWith('45')) digits = digits.slice(2); return digits.length === 8 ? digits : ''; }
-    async function login(e) { e.preventDefault(); await action(async()=>{ const phone=normalizePhone(password); if(!phone) throw Error('Indtast et dansk telefonnummer med 8 cifre.'); const address=email.trim().toLowerCase(); const credentials={email:address,password:phone}; const result=await db.auth.signInWithPassword(credentials); if(!result.error)return; if(result.error.code!=='invalid_credentials')throw result.error; const created=await db.auth.signUp({...credentials,options:{data:{phone}}}); if(created.error)throw Error('Kunne ikke logge ind eller oprette konto. Kontrollér mail og telefonnummer.'); if(!created.data.session)throw Error('Kunne ikke logge ind. Kontrollér oplysningerne eller kontakt administrator.'); CL(''); await startSignup(); }); }
+    async function login(e) {
+      e.preventDefault(); await action(async()=>{
+        const phone=normalizePhone(password);
+        if(!phone) throw Error('Indtast et dansk telefonnummer med 8 cifre.');
+        const credentials={email:email.trim().toLowerCase(),password:phone};
+        let result=await db.auth.signInWithPassword(credentials);
+        if(result.error){
+          if(result.error.code!=='invalid_credentials') throw result.error;
+          const created=await db.auth.signUp({...credentials,options:{data:{phone}}});
+          if(created.error) throw Error('Oprettelse: '+created.error.message);
+          if(created.data.session) result=created;
+          else result=await db.auth.signInWithPassword(credentials);
+        }
+        if(result.error) throw Error('Login: '+result.error.message);
+        if(!result.data.session) throw Error('Supabase returnerede ingen session. Kontrollér mailbekræftelse.');
+        S(result.data.session); PP(phone); P('');
+      });
+    }
+    useEffect(()=>{
+      if(!session || myMember) return;
+      let live=true;
+      db.rpc('available_member_names').then(({data,error})=>{if(!live)return;if(error) M('Spillerprofiler: '+error.message);else CN(data||[]);});
+      return ()=>{live=false;};
+    },[session?.user?.id,myMember]);
+
     const players = data.players || [], name = id => players.find(p => p.id === id)?.name || '?', days = data.play_days || [], allMatches = data.matches || [], standings = (data.season_standings || []).filter(s => s.season_id === season).sort(sort), played = games.filter(g => g.score_a !== null && g.score_b !== null).length;
     const outstanding = (data.payment_requests || []).filter(r => r.player_id === myMember && Number(r.amount) > (data.payments || []).filter(p => p.day_id === r.day_id && p.player_id === myMember && p.paid_at).reduce((sum,p)=>sum+Number(p.amount),0));
     const [paymentAlerts,setPaymentAlerts] = useState(false);
