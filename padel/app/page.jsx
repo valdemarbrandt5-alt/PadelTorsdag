@@ -87,6 +87,7 @@ export default function Page() {
     const alarmAudio=useRef(null), fired=useRef(new Set());
 
     const [session, S] = useState(null), [ready, Y] = useState(false), [email, E] = useState(''), [password, P] = useState(''), [msg, M] = useState(''), [data, D] = useState({}), [season, Q] = useState(''), [slots, U] = useState(Array(8).fill('')), [rounds, R] = useState(4), [games, G] = useState([]), [draft, F] = useState({}), [tab, T] = useState('Kampprogram'), [filter, V] = useState(0), [history, H] = useState(false), [members, B] = useState(false), [day, J] = useState(null), [newDate, ND] = useState(''), [busy, BB] = useState(false), [deadlineInput, DI] = useState(''), [contact, C] = useState(null), [amount, A] = useState(''), [deleteTarget, DT] = useState(null), [saved, SV] = useState({}), [invite, IV] = useState(false), [qr, QR] = useState('');
+    const [screen,setScreen]=useState("home"), [calendarLink,setCalendarLink]=useState("");
     const openedInvite = useRef(false);
     const requestedOnce = useRef(null);
     const [guest, SG] = useState(''), [guestName, GN] = useState(''), [memberTab, MT] = useState(true), [signup, SU] = useState(false), [claim, CL] = useState(''), [claimNames, CN] = useState([]), [myMember, MM] = useState(null), [requests, RQ] = useState([]), [profilePhone, PP] = useState('');
@@ -157,7 +158,7 @@ export default function Page() {
     function requestProfile() { action(async () => { await rpc('request_profile', { p_player: claim || session.user.user_metadata.requested_player, p_phone: profilePhone || session.user.user_metadata.phone || '' }); M('Anmodning sendt til medlemmerne'); }); }
     function createGuest() { action(async () => { await rpc('create_guest', { p_name: guestName }); GN(''); await load(); }); }
     function inviteGuest() { action(async () => { await rpc('invite_guest', { p_day: day.id, p_player: guest }); SG(''); await refreshDay(day.id); }); }
-    function openDay(d) { J(d); R(d.rounds); U(Array(8).fill('')); G(allMatches.filter(g => g.day_id === d.id).sort((a, b) => a.round - b.round || a.court - b.court)); F({}); V(0); T('Kampprogram'); H(false); }
+    function openDay(d) { setScreen("day"); J(d); R(d.rounds); U(Array(8).fill('')); G(allMatches.filter(g => g.day_id === d.id).sort((a, b) => a.round - b.round || a.court - b.court)); F({}); V(0); T('Kampprogram'); H(false); }
     async function action(fn) { if (busy)
         return; BB(true); M(''); try {
         await fn();
@@ -244,7 +245,7 @@ export default function Page() {
 <div>
 <b>▥ &nbsp; Torsdags Padel</b>{session && <button onClick={() => H(true)}>◷ Spillehistorik</button>}</div>
 </div>
-<main><style>{`main button, main select, main input {min-height:44px;font-size:16px;} main summary {padding:12px 0;cursor:pointer;} main .historyrow {gap:10px;flex-wrap:wrap;} main .historyrow button {margin:3px;} @media(max-width:700px){main .heroText h1{font-size:36px;} main .heroText p{font-size:16px;} main .historyrow > div{display:flex;flex-wrap:wrap;gap:4px;}}`}</style>
+<main><style>{` .v2layout{display:block!important;max-width:760px;margin:auto}.v2home{display:grid;gap:14px}.v2day,.v2calendar{background:white;border:1px solid #dfe4d9;border-radius:16px;padding:14px;box-shadow:0 2px 6px #26352208}.v2dayhead{display:flex!important;align-items:center;text-align:left;width:100%;gap:14px;background:transparent!important;border:0!important;padding:0!important;color:#243522!important}.v2date{display:grid;place-items:center;background:#eef1e6;border-radius:12px;min-width:64px;padding:8px}.v2date strong{font-size:30px;line-height:1.1}.v2info{display:grid;gap:5px;flex:1}.v2info b{font-size:18px}.v2info span{font-size:15px}.v2yesText{color:#315a37;font-weight:700}.v2status{color:#646b60}.v2actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.v2actions button{min-height:50px;border:0;border-radius:10px;font-weight:700}.v2yes{background:#e8f0e2!important;color:#315a37!important}.v2yes.chosen{background:#315a37!important;color:white!important}.v2no{background:#f3f1ed!important;color:#565c50!important}.v2no.chosen{background:#a54838!important;color:white!important}.v2nav{position:sticky;bottom:0;z-index:20;background:#fff;display:flex;justify-content:space-around;border-top:1px solid #dfe4d9;padding:8px 0 calc(8px + env(safe-area-inset-bottom));margin-top:20px}.v2nav button{display:grid;gap:4px;justify-items:center;border:0;background:white;color:#53634e;font-size:14px}.v2nav button span{font-size:24px}.v2nav button.active{color:#244e2b;font-weight:800}.v2subscribe{display:block;background:#315a37;color:white;padding:14px;border-radius:10px;text-align:center;margin:12px 0} .v2calendar small{display:block;margin-top:8px} `}</style><style>{`main button, main select, main input {min-height:44px;font-size:16px;} main summary {padding:12px 0;cursor:pointer;} main .historyrow {gap:10px;flex-wrap:wrap;} main .historyrow button {margin:3px;} @media(max-width:700px){main .heroText h1{font-size:36px;} main .heroText p{font-size:16px;} main .historyrow > div{display:flex;flex-wrap:wrap;gap:4px;}}`}</style>
 <header>
 <div className="heroText">
 <small>● KLUBTURNERING</small>
@@ -276,22 +277,17 @@ export default function Page() {
 <summary>Installer Torsdags Padel på telefonen</summary>
 <p>Åbn appen i Safari eller Chrome, og vælg Føj til hjemmeskærm i browserens menu. Installation afhænger af browseren.</p>
 </details>
-<div className="layout">
-<section>
-<details><summary style={{fontSize:18,fontWeight:700}}>Opret spilledage</summary>
+<div className="layout v2layout">
+<section style={{display:screen==="home"||screen==="more"||screen==="day"?undefined:"none"}}>
+<details style={{display:screen==="more"?undefined:"none"}}><summary style={{fontSize:18,fontWeight:700}}>Opret spilledage</summary>
 <label>Dato <input type="date" value={newDate} onChange={e => ND(e.target.value)}/>
 </label>
 <label>Gentag<select value={repeat} onChange={e=>setRepeat(e.target.value)}><option value="1">Kun denne dag</option><option value="4">4 uger</option><option value="half">Resten af halvåret</option></select></label><label>Fra<input type="time" value={startTime} onChange={e=>setStartTime(e.target.value)}/></label><label>Til<input type="time" value={endTime} onChange={e=>setEndTime(e.target.value)}/></label><h4>Antal runder</h4>
 <div className="slots">{[3, 4].map(r => <button key={r} className={rounds === r ? 'selected' : ''} onClick={() => R(r)}>{r} runder</button>)}</div>
 <button className="primary wide" disabled={busy || !newDate} onClick={createDay}>Opret spilledag</button>
-</details><h2>Kommende padel</h2><button className="wide" onClick={()=>{J(null);G([]);T('Sæson');}}>Se sæsonstilling</button>{days.filter(d => ['planned', 'active'].includes(d.status)).sort((a, b) => a.play_date.localeCompare(b.play_date)).map(d => <div className="historyrow" key={d.id}>
-<span>{date(d.play_date)}<small className="sub">{clock(d.starts_at)} til {clock(d.ends_at)}</small>{d.status==='planned'&&<small className="sub">{(data.registrations||[]).find(r=>r.day_id===d.id&&r.player_id===myMember)?.status==='registered'?'Tilmeldt':(data.registrations||[]).find(r=>r.day_id===d.id&&r.player_id===myMember)?.status==='waitlisted'?'Venteliste':'Ikke tilmeldt'}</small>}</span>
-<div>
-{d.status==='planned'&&<><button disabled={busy} onClick={()=>action(async()=>{await rpc('set_registration',{p_day:d.id,p_player:myMember,p_status:'registered'});await load();})}>Kan</button><button disabled={busy} onClick={()=>action(async()=>{await rpc('set_registration',{p_day:d.id,p_player:myMember,p_status:'declined'});await load();})}>Kan ikke</button></>}<button onClick={() => openDay(d)}>Se spilledag</button><button onClick={()=>calendar(d)}>Kalender</button> <details><summary>Flere valg</summary><button className="danger" disabled={busy} onClick={() => removeDay(d)}>Slet</button></details>
-</div>
-</div>)}{day && <div className="practical">
+</details>{screen==='home'&&<div className="v2home"><h2>Kommende spilledage</h2>{days.filter(d=>['planned','active'].includes(d.status)).sort((a,b)=>a.play_date.localeCompare(b.play_date)).map(d=>{const status=(data.registrations||[]).find(r=>r.day_id===d.id&&r.player_id===myMember)?.status;const dt=new Date(d.play_date+'T12:00:00');return <article className="v2day" key={d.id}><button className="v2dayhead" onClick={()=>openDay(d)}><span className="v2date"><small>{dt.toLocaleDateString('da-DK',{month:'short'}).toUpperCase()}</small><strong>{dt.getDate()}</strong></span><span className="v2info"><b>{date(d.play_date)}</b><span>{clock(d.starts_at)} til {clock(d.ends_at)}</span><span className={status==='registered'?'v2yesText':'v2status'}>{status==='registered'?'✓ Du er tilmeldt':status==='waitlisted'?'På venteliste':['declined','withdrawn'].includes(status)?'Du har meldt afbud':'Afventer dit svar'}</span></span><span aria-hidden="true">›</span></button>{d.status==='planned'&&<div className="v2actions">{[['registered','✓ Kan'],['declined','× Kan ikke']].map(([value,label])=><button key={value} className={(value==='registered'?'v2yes':'v2no')+(status===value?' chosen':'')} disabled={busy} aria-pressed={status===value} onClick={()=>action(async()=>{await rpc('set_registration',{p_day:d.id,p_player:myMember,p_status:value});await load();})}>{label}</button>)}</div>}</article>})}<div className="v2calendar"><button className="v2dayhead" onClick={()=>action(async()=>{const token=await rpc('my_calendar_token');const link=window.location.origin+'/api/calendar/'+token;setCalendarLink(link);})}><span aria-hidden="true">▣</span><span className="v2info"><b>Tilslut min kalender</b><span>Få dine spilledage automatisk</span></span><span>›</span></button>{calendarLink&&<><a className="v2subscribe" href={calendarLink.replace(/^https?:/, 'webcal:')}>Åbn Apple Kalender</a><button onClick={()=>navigator.clipboard.writeText(calendarLink).then(()=>M('Kalenderadresse kopieret')).catch(()=>M('Kunne ikke kopiere'))}>Kopiér kalenderadresse</button><small>Bekræft abonnementet i Kalender. Opdateringer kan være forsinkede.</small></>}</div></div>}{screen==='more'&&<><button className="wide" onClick={()=>H(true)}>Spillehistorik</button>{days.filter(d=>d.status==='planned').map(d=><div className="historyrow" key={d.id}><span>{date(d.play_date)}</span><button onClick={()=>removeDay(d)}>Slet</button></div>)}</>}{screen==='day' && day && <div className="practical">
 <h3>Praktisk</h3><p>{clock(day.starts_at)} til {clock(day.ends_at)}</p>{['planned','active'].includes(day.status)&&<details><summary>Spilletider og rundealarmer</summary><label>Fra<input type="time" value={timingStart} onChange={e=>setTimingStart(e.target.value)}/></label><label>Til<input type="time" value={timingEnd} onChange={e=>setTimingEnd(e.target.value)}/></label>{alarmDraft.map((a,i)=><div className="historyrow" key={a.round}><span>Runde {a.round}</span><input type="time" value={a.time} onChange={e=>setAlarmDraft(old=>old.map((x,j)=>j===i?{...x,time:e.target.value}:x))}/><input aria-label="Aktiv alarm" type="checkbox" checked={a.enabled} onChange={e=>setAlarmDraft(old=>old.map((x,j)=>j===i?{...x,enabled:e.target.checked}:x))}/></div>)}<button disabled={busy} onClick={saveTiming}>Gem tider</button><button onClick={enableAlarm}>Aktivér alarmlyd</button><small>Hold appen åben for alarmlyd.</small></details>}
-<button className="wide" onClick={()=>calendar()}>Føj til kalender</button>
+
 <button className="wide" onClick={copyResponses}>Kopiér tilmeldingsoversigt</button>
 <details>
 <summary>Betaling til Mogens</summary>{(data.payment_requests||[]).filter(r=>r.day_id===day.id&&r.player_id===myMember).map(r=><p key={r.player_id}>Din opkrævning: {r.amount} kr.</p>)}{myMember==='2c24de5d-d011-4509-bd48-9fe0904a41a8'&&<div><h4>Opkræv spillere</h4>{players.filter(p=>p.id!==myMember&&(registered.some(r=>r.player_id===p.id)||games.some(g=>[g.a1,g.a2,g.b1,g.b2].includes(p.id)))).map(p=><label key={p.id}>{p.name}<input type="number" min="0.01" step="0.01" value={payDraft[day.id+':'+p.id]??p.default_payment_amount??100} onChange={e=>setPayDraft(old=>({...old,[day.id+':'+p.id]:e.target.value}))}/></label>)}<button disabled={busy} onClick={()=>action(async()=>{const list=players.filter(p=>p.id!==myMember&&(registered.some(r=>r.player_id===p.id)||games.some(g=>[g.a1,g.a2,g.b1,g.b2].includes(p.id)))).map(p=>({player_id:p.id,amount:Number(payDraft[day.id+':'+p.id]??p.default_payment_amount??100)}));const n=await rpc('request_payments',{p_day:day.id,p_amounts:list,p_remember:true});await load();M(n+' anmodninger oprettet i appen');})}>Anmod alle spillere</button></div>}
@@ -331,15 +327,15 @@ export default function Page() {
 <option value="">Spiller {i + 1}</option>{registered.filter(r => r.player_id === id || !slots.includes(r.player_id)).map(r => <option key={r.player_id} value={r.player_id}>{name(r.player_id)}</option>)}</select>)}</div>
 <h4>Lige under</h4>
 <p>{registered.filter(r => !slots.slice(0, 4).includes(r.player_id)).map(r => name(r.player_id)).join(', ')}</p>
-<button className="primary wide" disabled={busy || registered.length !== 8 || slots.slice(0, 4).includes('') || new Set(slots.slice(0, 4)).size !== 4} onClick={generate}>Lav kampprogram →</button></details></>}<details><summary>Administration</summary><button className="wide" onClick={() => B(true)}>Medlemmer</button>
+<button className="primary wide" disabled={busy || registered.length !== 8 || slots.slice(0, 4).includes('') || new Set(slots.slice(0, 4)).size !== 4} onClick={generate}>Lav kampprogram →</button></details></>}<details style={{display:screen==='more'?undefined:'none'}}><summary>Administration</summary><button className="wide" onClick={() => B(true)}>Medlemmer</button>
 <button className="wide" onClick={showInvite}>Inviter til appen / QR kode</button></details>
 </section>
-<section style={{display:!day&&tab!=='Sæson'?'none':undefined}}>
+<section style={{display:screen==='standings'||screen==='day'?undefined:'none'}}>
 <small className="eyebrow">02 &nbsp; TURNERINGEN</small>
 <div className="heading">
 <h2>{day ? date(day.play_date) : 'På banen'}</h2>
 <span className="status">{games.length ? played === games.length ? 'Spilledag færdig' : `${played} af ${games.length} kampe spillet` : 'Afventer lodtrækning'}</span>
-</div>{day && <button onClick={() => { J(null); G([]); F({}); V(0); }}>← Tilbage til ny spilledag</button>}<nav>{['Kampprogram', 'Stilling', 'Sæson'].map(t => <button key={t} className={tab === t ? 'current' : ''} onClick={() => T(t)}>{t}</button>)}</nav>{tab === 'Kampprogram' && (games.length ? <>
+</div>{day && <button onClick={() => { setScreen("home"); J(null); G([]); F({}); V(0); }}>← Tilbage til ny spilledag</button>}<nav>{['Kampprogram', 'Stilling', 'Sæson'].map(t => <button key={t} className={tab === t ? 'current' : ''} onClick={() => T(t)}>{t}</button>)}</nav>{tab === 'Kampprogram' && (games.length ? <>
 {day?.status==='active'&&<button disabled={busy||games.some(g=>g.score_a!=null||g.score_b!=null)} onClick={regenerate}>Generér nye kampe</button>}<div className="filters">{[0, ...Array.from(new Set(games.map(g => g.round)))].map(r => <button key={r} className={filter === r ? 'selected' : ''} onClick={() => V(r)}>{r ? 'Runde ' + r : 'Alle runder'}</button>)}</div>{Array.from(new Set(games.map(g => g.round))).filter(r => !filter || filter === r).map(r => <div key={r}>
 <h3>Runde {r}</h3>
 <div className="matches">{games.filter(g => g.round === r).map(g => <article key={g.id}>
@@ -361,7 +357,7 @@ export default function Page() {
 </div>
 </div>)}</>}</section>
 </div>
-<footer>
+<nav className="v2nav" aria-label="Hovedmenu">{[["home","⌂","Forside"],["standings","♜","Stilling"],["players","♙","Spillere"],["more","⋯","Mere"]].map(([id,icon,label])=><button key={id} className={screen===id?"active":""} onClick={()=>{if(id==="players"){B(true);return;}J(null);G([]);setScreen(id);if(id==="standings")T("Sæson");}}><span aria-hidden="true">{icon}</span>{label}</button>)}</nav><footer>
 <b>TORSDAGS PADEL</b>
 <button onClick={load}>Opdater</button>
 <button onClick={() => db.auth.signOut()}>Log ud</button>
