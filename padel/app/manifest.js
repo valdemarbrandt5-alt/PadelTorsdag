@@ -1,1 +1,1 @@
-export default function manifest(){return {name:'TorsdagsPadel',short_name:'Padel',start_url:'/',display:'standalone',background_color:'#f4f6f3',theme_color:'#173c30'}}
+export default function manifest(){return {id:'/',name:'Torsdags Padel',short_name:'Padel',start_url:'/',scope:'/',display:'standalone',background_color:'#f4f6f3',theme_color:'#202a1e',icons:[{src:'/padel-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/padel-512.png',sizes:'512x512',type:'image/png',purpose:'any'}]}}
