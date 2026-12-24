@@ -79,8 +79,17 @@ function PlayerStats({ id, players, matches, days, seasons, initialSeason, onClo
     </section></div>;
 }
 
+function GuestView({onClose}) {
+ const [data,setData]=useState(null),[error,setError]=useState(''),[tab,setTab]=useState('Stilling'),[season,setSeason]=useState(''),[profile,setProfile]=useState(null),[selected,setSelected]=useState(null);
+ useEffect(()=>{let live=true;async function refresh(){const {data,error}=await db.rpc('guest_data');if(!live)return;if(error){setError(error.message);return;}setError('');setData(data);setSeason(old=>old||[...(data.seasons||[])].sort((a,b)=>b.year-a.year||b.half-a.half).find(s=>(data.season_standings||[]).some(r=>r.season_id===s.id))?.id||data.seasons?.[0]?.id||'');}refresh();const timer=setInterval(refresh,15000);return()=>{live=false;clearInterval(timer)};},[]);
+ const players=data?.players||[],days=data?.play_days||[],matches=data?.matches||[],seasons=data?.seasons||[],name=id=>players.find(p=>p.id===id)?.name||'?';
+ const clock=v=>v?new Date(v).toLocaleTimeString('da-DK',{timeZone:'Europe/Copenhagen',hour:'2-digit',minute:'2-digit'}):'';
+ return <section style={{paddingBottom:30}}><div className="heading"><h2>Gæsteadgang</h2><button onClick={onClose}>Log ind</button></div><p className="muted">Du kan se resultater og spilledage, men ikke ændre noget.</p><nav>{['Stilling','Spilledage','Spillere'].map(t=><button key={t} className={tab===t?'primary':''} onClick={()=>{setTab(t);setSelected(null)}}>{t}</button>)}</nav>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Indlæser…</p>}{data&&tab==='Stilling'&&<><select value={season} onChange={e=>setSeason(e.target.value)}>{[...seasons].sort((a,b)=>b.year-a.year||b.half-a.half).map(s=><option key={s.id} value={s.id}>{s.year} · {s.half===1?'Jan – juni':'Juli – dec'}</option>)}</select><div style={{overflowX:'auto'}}><table><thead><tr><th>Nr.</th><th>Spiller</th><th>Kampe</th><th>Point</th><th>+/−</th></tr></thead><tbody>{(data.season_standings||[]).filter(s=>s.season_id===season).sort(sort).map((p,i)=><tr key={p.player_id}><td>{i+1}</td><td><button onClick={()=>setProfile(p.player_id)}>{p.name}</button></td><td>{p.matches}</td><td>{p.points}</td><td>{p.difference}</td></tr>)}</tbody></table></div></>}{data&&tab==='Spillere'&&players.filter(p=>!p.archived).map(p=><div className="historyrow" key={p.id}><b>{p.name}</b><button onClick={()=>setProfile(p.id)}>Statistik</button></div>)}{data&&tab==='Spilledage'&&<>{['Kommende spilledage','Historik'].map((label,i)=><div key={label}><h3>{label}</h3>{days.filter(d=>i?d.status==='completed':['planned','active'].includes(d.status)).sort((a,b)=>i?b.play_date.localeCompare(a.play_date):a.play_date.localeCompare(b.play_date)).map(d=><div key={d.id} className="notice"><button className="wide" onClick={()=>setSelected(selected===d.id?null:d.id)}>{date(d.play_date)} · {clock(d.starts_at)} til {clock(d.ends_at)}</button>{selected===d.id&&<><p>{(data.registrations||[]).filter(r=>r.day_id===d.id).map(r=>name(r.player_id)).join(', ')}</p>{matches.filter(m=>m.day_id===d.id).sort((a,b)=>a.round-b.round||a.court-b.court).map(m=><div className="historyrow" key={m.id}><span>Runde {m.round}, bane {m.court}: {name(m.a1)} / {name(m.a2)} mod {name(m.b1)} / {name(m.b2)}</span><b>{m.score_a==null?'Ikke spillet':`${m.score_a} : ${m.score_b}`}</b></div>)}</>}</div>)}</div>)}</>}{profile&&<PlayerStats id={profile} players={players} matches={matches} days={days} seasons={seasons} initialSeason={season} onClose={()=>setProfile(null)}/>}</section>;
+}
+
 export default function Page() {
     const [statsPlayer, setStatsPlayer] = useState(null);
+    const [guestMode,setGuestMode]=useState(false);
     const [startTime,setStartTime]=useState('17:00'), [endTime,setEndTime]=useState('20:00'), [repeat,setRepeat]=useState('1');
     const [alarmDraft,setAlarmDraft]=useState([]), [timingStart,setTimingStart]=useState('17:00'), [timingEnd,setTimingEnd]=useState('20:00');
     const [payDraft,setPayDraft]=useState({});
@@ -198,8 +207,8 @@ export default function Page() {
     const [roundEdit,setRoundEdit]=useState(null);
     function mailList(all){const selected=players.filter(p=>registered.some(r=>r.player_id===p.id));const recipients=players.filter(p=>all?p.fixed_member||selected.some(x=>x.id===p.id):selected.some(x=>x.id===p.id));const addresses=[...new Set(recipients.map(p=>p.email?.trim()).filter(Boolean))];if(!addresses.length){M('Ingen mailadresser registreret');return;}const missing=recipients.filter(p=>!p.email?.trim());if(missing.length&&!window.confirm('Mangler mailadresse: '+missing.map(p=>p.name).join(', ')+'. Fortsæt?'))return;const clock=v=>new Date(v).toLocaleTimeString('da-DK',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Copenhagen'});const body=['Hej alle,','','Vi spiller '+date(day.play_date)+' kl. '+clock(day.starts_at)+(day.ends_at?' til '+clock(day.ends_at):'')+' i Padel Lounge på bane 1 og 2.','','Dørkode: 219219ok','','Tilmeldte ('+selected.length+'/8):',...selected.map(p=>p.name),'',...(selected.length<8?['Vi mangler stadig '+(8-selected.length)+' spillere.','']:[]),'Mvh.','Henrik'].join('\n');window.location.href='mailto:?bcc='+encodeURIComponent(addresses.join(','))+'&subject='+encodeURIComponent('Torsdags Padel | '+date(day.play_date))+'&body='+encodeURIComponent(body);}
     function editRound(r){setRoundEdit({day:day.id,round:r,rows:games.filter(g=>g.round===r).map(g=>({id:g.id,a1:g.a1,a2:g.a2,b1:g.b1,b2:g.b2}))});}
-    function saveRound(){action(async()=>{await rpc('edit_round_players',{p_day:day.id,p_round:roundEdit.round,p_rows:roundEdit.rows});setRoundEdit(null);await refreshDay(day.id);});}
-    function copyResponses() { const lines = ['Torsdags Padel ' + date(day.play_date), ...['registered', 'waitlisted', 'declined', 'withdrawn', 'pending'].map(status => ({ registered: 'Tilmeldte', waitlisted: 'Venteliste', declined: 'Afbud', withdrawn: 'Afmeldte', pending: 'Intet svar' })[status] + ': ' + players.filter(p => (p.fixed_member || regs.some(r => r.player_id === p.id && r.invited_by)) && (regs.find(r => r.player_id === p.id)?.status || 'pending') === status).map(p => p.name).join(', '))]; action(async () => { await navigator.clipboard.writeText(lines.join('\n')); M('Oversigt kopieret'); }); }
+    function saveRound(){action(async()=>{await rpc('update_round_players',{p_day:day.id,p_round:roundEdit.round,p_players:roundEdit.rows.flatMap(g=>[g.a1,g.a2,g.b1,g.b2])});setRoundEdit(null);await refreshDay(day.id);});}
+    function copyResponses() { const lines = ['Torsdags Padel ' + date(day.play_date), ...['registered', 'waitlisted', 'declined', 'withdrawn', 'pending'].map(status => ({ registered: 'Tilmeldte', waitlisted: 'Venteliste', declined: 'Afbud', withdrawn: 'Afmeldte', pending: 'Intet svar' })[status] + ': ' + players.filter(p => !p.archived_at && (p.fixed_member || regs.some(r => r.player_id === p.id && r.invited_by)) && (regs.find(r => r.player_id === p.id)?.status || 'pending') === status).map(p => p.name).join(', '))]; action(async () => { await navigator.clipboard.writeText(lines.join('\n')); M('Oversigt kopieret'); }); }
     function createDay() { action(async()=>{const dates=[];let d=new Date(newDate+'T12:00:00Z');const end=new Date(d); if(repeat==='half'){const m=d.getUTCMonth();end.setUTCMonth(m<6?6:12,0);}else{end.setUTCDate(end.getUTCDate()+7*(Number(repeat)-1));}if(!Number.isFinite(+d)||end<d)throw Error('Vælg gyldige datoer');while(d<=end&&dates.length<61){dates.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+7);}if(dates.length>60)throw Error('Vælg højst 60 datoer');const count=await rpc('create_play_days',{p_dates:dates,p_start:startTime,p_end:endTime,p_rounds:rounds});await load();M(count+' spilledage oprettet');}); }
     function saveTiming(){action(async()=>{await rpc('update_day_timing',{p_day:day.id,p_start:timingStart,p_end:timingEnd,p_alarms:alarmDraft});await refreshDay(day.id);M('Spilletider gemt');});}
     function regenerate(){action(async()=>{await rpc('regenerate_schedule',{p_day:day.id});F({});await refreshDay(day.id);});}
@@ -276,7 +285,7 @@ export default function Page() {
 <small>8 SPILLERE · 2 BANER · 3 ELLER 4 RUNDER</small>
 </div>
 <Court />
-</header>{!ready ? <section>Indlæser…</section> : !db ? <section>Udfyld .env.local.</section> : !session ? <section className="login">
+</header>{!ready ? <section>Indlæser…</section> : !db ? <section>Udfyld .env.local.</section> : !session && guestMode ? <GuestView onClose={()=>setGuestMode(false)}/> : !session ? <section className="login">
 <h2>{signup ? 'Opret profil' : 'Log ind'}</h2>
 <form onSubmit={signup ? createProfile : login}>{signup && <>
 <select required value={claim} onChange={e => CL(e.target.value)}>
@@ -285,7 +294,7 @@ export default function Page() {
 <input type="password" placeholder="Adgangskode" value={password} onChange={e => P(e.target.value)} required/>
 <button className="primary">{signup ? 'Opret profil' : 'Log ind'}</button>
 </form>
-<button onClick={() => signup ? SU(false) : startSignup()}>{signup ? 'Tilbage til login' : 'Opret profil'}</button>
+<button onClick={() => signup ? SU(false) : startSignup()}>{signup ? 'Tilbage til login' : 'Opret profil'}</button><button className="wide" onClick={()=>setGuestMode(true)}>Fortsæt som gæst</button>
 </section> : !myMember ? <section>
 <h2>Afventer medlemsadgang</h2>
 <button onClick={startSignup}>Vælg eksisterende navn</button>
@@ -326,7 +335,7 @@ export default function Page() {
 <h3>Tilmelding · {registered.length}/8</h3>
 <p className="muted">Frist: {day.deadline ? new Date(day.deadline).toLocaleString('da-DK', { timeZone: 'Europe/Copenhagen' }) : 'Ikke angivet'}</p>{new Date(day.deadline) <= new Date() && <p className="notice">Tilmeldingsfristen er overskredet, men du kan stadig tilmelde dig.</p>}<details><summary>Redigér frist</summary><label>Ny tilmeldingsfrist<input type="datetime-local" value={deadlineInput} onChange={e => DI(e.target.value)}/>
 </label>
-<button className="wide" disabled={busy || !deadlineInput} onClick={changeDeadline}>Gem ny vejledende frist</button></details>{[{ title: 'Tilmeldte', statuses: ['registered'] }, { title: 'Venteliste', statuses: ['waitlisted'] }, { title: 'Intet svar', statuses: ['pending'] }, { title: 'Afbud', statuses: ['declined', 'withdrawn'] }].map(group => ({ ...group, players: players.filter(p => (p.fixed_member || regs.some(r => r.player_id === p.id && r.invited_by)) && group.statuses.includes(regs.find(r => r.player_id === p.id)?.status || 'pending')).sort((a, b) => { const ra = regs.find(r => r.player_id === a.id), rb = regs.find(r => r.player_id === b.id); return (ra?.requested_at || '').localeCompare(rb?.requested_at || '') || a.id.localeCompare(b.id); }) })).map(group => <div key={group.title}>
+<button className="wide" disabled={busy || !deadlineInput} onClick={changeDeadline}>Gem ny vejledende frist</button></details>{[{ title: 'Tilmeldte', statuses: ['registered'] }, { title: 'Venteliste', statuses: ['waitlisted'] }, { title: 'Intet svar', statuses: ['pending'] }, { title: 'Afbud', statuses: ['declined', 'withdrawn'] }].map(group => ({ ...group, players: players.filter(p => !p.archived_at && (p.fixed_member || regs.some(r => r.player_id === p.id && r.invited_by)) && group.statuses.includes(regs.find(r => r.player_id === p.id)?.status || 'pending')).sort((a, b) => { const ra = regs.find(r => r.player_id === a.id), rb = regs.find(r => r.player_id === b.id); return (ra?.requested_at || '').localeCompare(rb?.requested_at || '') || a.id.localeCompare(b.id); }) })).map(group => <div key={group.title}>
 <h4>{group.title} ({group.players.length})</h4>{!group.players.length && <p className="muted">Ingen</p>}{group.players.map(p => { const r = regs.find(x => x.player_id === p.id); return <div className="historyrow registration" key={p.id}>
 <div className={!p.fixed_member?"guestCompact":undefined}>
 <b>{p.name}</b>
@@ -338,7 +347,7 @@ export default function Page() {
 </div>
 </div>; })}</div>)}<details><summary>Inviter gæst</summary>
 <select value={guest} onChange={e => SG(e.target.value)}>
-<option value="">Vælg gæst</option>{players.filter(p => !p.fixed_member && !regs.some(r => r.player_id === p.id && r.invited_by)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+<option value="">Vælg gæst</option>{players.filter(p => !p.archived_at && !p.fixed_member && !regs.some(r => r.player_id === p.id && r.invited_by)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
 <button disabled={!guest || busy} onClick={inviteGuest}>Inviter gæst</button></details>
 <details open={registered.length===8}><summary>Lav kampprogram</summary><h4>Top 4</h4><small className="muted">Valgt automatisk ud fra sæsonstillingen. Kan ændres manuelt.</small><button type="button" onClick={()=>U([...suggestedTop,...Array(8-suggestedTop.length).fill('')])}>Brug automatisk Top 4</button>
 <div className="slots">{slots.slice(0, 4).map((id, i) => <select key={i} value={id} onChange={e => U(s => s.map((x, j) => j === i ? e.target.value : x))}>
@@ -396,11 +405,11 @@ export default function Page() {
 <input placeholder="Nyt gæstenavn" value={guestName} onChange={e => GN(e.target.value)}/>
 <button disabled={busy || !guestName.trim()} onClick={createGuest}>Opret gæst</button>
 </div>}{requests.map(r => <div key={r.user_id}>{name(r.player_id)} · {r.email}<button onClick={() => action(async () => { await rpc('approve_profile', { p_user: r.user_id }); await load(); })}>Godkend</button>
-</div>)}{players.filter(p => p.fixed_member === memberTab).map(p => <div className="historyrow" key={p.id}>
+</div>)}{players.filter(p => !p.archived_at && p.fixed_member === memberTab).map(p => <div className="historyrow" key={p.id}>
 <div>
 <b>{p.name}</b>
 <small className="sub">{p.fixed_member ? 'Fast medlem' : 'Gæst'}</small>{p.email && <small className="sub">{p.email}</small>}{p.phone && <small className="sub">{p.phone}</small>}</div>
-<div><button onClick={()=>setStatsPlayer(p.id)}>Statistik</button> <button onClick={() => C({ ...p })}>Rediger</button></div>
+<div><button onClick={()=>setStatsPlayer(p.id)}>Statistik</button> <button onClick={() => C({ ...p })}>Rediger</button>{myMember==='57e76079-4fb3-48ae-9925-80f47baad613' && p.id!==myMember && <button className="danger" disabled={busy} onClick={()=>{if(window.confirm("Fjern "+p.name+"? Historiske resultater bevares."))action(async()=>{await rpc("archive_player",{p_player:p.id});await load();});}}>Fjern</button>}</div>
 </div>)}</>}{members && contact && <div className="contactedit">
 <h3>Rediger {contact.name}</h3>
 <label>Mail<input type="email" value={contact.email || ''} onChange={e => C({ ...contact, email: e.target.value })}/>
