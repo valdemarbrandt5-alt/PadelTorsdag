@@ -96,6 +96,11 @@ export default function Page() {
     const alarmAudio=useRef(null), fired=useRef(new Set());
 
     const [session, S] = useState(null), [ready, Y] = useState(false), [email, E] = useState(''), [password, P] = useState(''), [msg, M] = useState(''), [data, D] = useState({}), [season, Q] = useState(''), [slots, U] = useState(Array(8).fill('')), [rounds, R] = useState(4), [games, G] = useState([]), [draft, F] = useState({}), [tab, T] = useState('Kampprogram'), [filter, V] = useState(0), [history, H] = useState(false), [members, B] = useState(false), [day, J] = useState(null), [newDate, ND] = useState(''), [busy, BB] = useState(false), [deadlineInput, DI] = useState(''), [contact, C] = useState(null), [amount, A] = useState(''), [deleteTarget, DT] = useState(null), [saved, SV] = useState({}), [invite, IV] = useState(false), [qr, QR] = useState('');
+    useEffect(() => {
+      if (!msg) return;
+      const timer = setTimeout(() => M(''), 3500);
+      return () => clearTimeout(timer);
+    }, [msg]);
     const [screen,setScreen]=useState("home"), [calendarLink,setCalendarLink]=useState(""), [calendarConnected,setCalendarConnected]=useState(false);
     const [installHidden,setInstallHidden]=useState(true), [installOpen,setInstallOpen]=useState(false), [installPlatform,setInstallPlatform]=useState('other');
     const installPrompt=useRef(null);
