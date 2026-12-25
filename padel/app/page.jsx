@@ -101,6 +101,7 @@ export default function Page() {
       const timer = setTimeout(() => M(''), 3500);
       return () => clearTimeout(timer);
     }, [msg]);
+    const [tableOrders,setTableOrders]=useState({});
     const [screen,setScreen]=useState("home"), [calendarLink,setCalendarLink]=useState(""), [calendarConnected,setCalendarConnected]=useState(false);
     const [installHidden,setInstallHidden]=useState(true), [installOpen,setInstallOpen]=useState(false), [installPlatform,setInstallPlatform]=useState('other');
     const installPrompt=useRef(null);
@@ -268,20 +269,31 @@ export default function Page() {
             s.difference += a - b;
         }
     }
-    function table(rows, isSeason) { return <table>
+    function table(rows, isSeason) {
+      const key=isSeason?'season':'day';
+      const order=tableOrders[key]||{field:'points',asc:false};
+      const ranked=[...rows].sort(sort);
+      const positions=new Map(ranked.map((p,i)=>[p.player_id,i+1]));
+      const ordered=[...ranked].sort((a,b)=>{
+        const field=order.field;
+        const cmp=field==='name'?a.name.localeCompare(b.name,'da'):field==='rank'?positions.get(a.player_id)-positions.get(b.player_id):Number(a[field]||0)-Number(b[field]||0);
+        return (order.asc?cmp:-cmp)||positions.get(a.player_id)-positions.get(b.player_id);
+      });
+      const heading=(label,field)=><th aria-sort={order.field===field?(order.asc?'ascending':'descending'):'none'}><button type="button" style={{border:0,background:'transparent',color:'inherit',font:'inherit',padding:0,whiteSpace:'nowrap',cursor:'pointer'}} onClick={()=>setTableOrders(prev=>({...prev,[key]:{field,asc:order.field===field?!order.asc:['name','rank','conceded'].includes(field)}}))}>{label}{order.field===field?(order.asc?' ↑':' ↓'):' ↕'}</button></th>;
+      return <table>
 <thead>
 <tr>
-<th>Nr.</th>
-<th>Spiller</th>
-<th>Kampe</th>
-<th>Point</th>
-<th>For</th>
-<th>Imod</th>
-<th>+/−</th>
+{heading('Nr.','rank')}
+{heading('Spiller','name')}
+{heading('Kampe','matches')}
+{heading('Point','points')}
+{heading('For','scored')}
+{heading('Imod','conceded')}
+{heading('+/−','difference')}
 </tr>
 </thead>
-<tbody>{rows.map((s, i) => <tr key={s.player_id}>
-<td>{i + 1}</td>
+<tbody>{ordered.map(s => <tr key={s.player_id}>
+<td>{positions.get(s.player_id)}</td>
 <td>
 <button style={{padding:0,border:0,background:"transparent",color:"inherit",fontWeight:700,textDecoration:"underline"}} onClick={()=>setStatsPlayer(s.player_id)}>{s.name}</button>{isSeason && <small className="sub">{s.days} spilledage</small>}</td>
 <td>{s.matches}</td>
