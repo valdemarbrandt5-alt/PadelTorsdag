@@ -138,8 +138,10 @@ export default function Page() {
     function normalizePhone(value) { let digits = value.replace(/\D/g, ''); if (digits.length === 12 && digits.startsWith('0045')) digits = digits.slice(4); if (digits.length === 10 && digits.startsWith('45')) digits = digits.slice(2); return digits.length === 8 ? digits : ''; }
     async function login(e) {
  e.preventDefault(); await action(async()=>{
- const result=await db.auth.signInWithPassword({email:email.trim().toLowerCase(),password:password});
- if(result.error)throw Error('Login mislykkedes. Brug din eksisterende adgangskode.');
+ const phone=normalizePhone(password);
+ if(!phone)throw Error('Indtast et gyldigt telefonnummer på 8 cifre.');
+ const result=await db.auth.signInWithPassword({email:email.trim().toLowerCase(),password:phone});
+ if(result.error)throw Error('Login mislykkedes. Kontrollér din mail og dit telefonnummer.');
  S(result.data.session); P('');
  });
  }
@@ -310,7 +312,7 @@ export default function Page() {
 <Court />
 </header>{!ready ? <section>Indlæser…</section> : !db ? <section>Udfyld .env.local.</section> : !session && guestMode ? <GuestView onClose={()=>setGuestMode(false)}/> : !session ? <section className="login">
 <h2>Log ind</h2>
-<form onSubmit={login}><input type="email" placeholder="Mail" value={email} onChange={e=>E(e.target.value)} required/><input type="password" autoComplete="current-password" placeholder="Adgangskode" value={password} onChange={e=>P(e.target.value)} required/><button className="primary" disabled={busy}>Log ind</button></form><button className="wide" onClick={()=>setGuestMode(true)}>Fortsæt som gæst</button>{!installHidden&&<button className="wide" onClick={showInstall}>Installer app på telefonen</button>}
+<form onSubmit={login}><input type="email" placeholder="Mail" value={email} onChange={e=>E(e.target.value)} required/><input type="tel" inputMode="tel" autoComplete="tel" placeholder="Telefonnummer" value={password} onChange={e=>P(e.target.value)} required/><button className="primary" disabled={busy}>Log ind</button></form><button className="wide" onClick={()=>setGuestMode(true)}>Fortsæt som gæst</button>{!installHidden&&<button className="wide" onClick={showInstall}>Installer app på telefonen</button>}
 </section> : !myMember ? <section>
 <h2>Vælg din spillerprofil</h2>
 <button onClick={startSignup}>Vælg eksisterende navn</button>
