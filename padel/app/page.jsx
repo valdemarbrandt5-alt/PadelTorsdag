@@ -279,7 +279,7 @@ export default function Page() {
         const cmp=field==='name'?a.name.localeCompare(b.name,'da'):field==='rank'?positions.get(a.player_id)-positions.get(b.player_id):Number(a[field]||0)-Number(b[field]||0);
         return (order.asc?cmp:-cmp)||positions.get(a.player_id)-positions.get(b.player_id);
       });
-      const heading=(label,field)=><th aria-sort={order.field===field?(order.asc?'ascending':'descending'):'none'}><button type="button" style={{border:0,background:'transparent',color:'inherit',font:'inherit',padding:0,whiteSpace:'nowrap',cursor:'pointer'}} onClick={()=>setTableOrders(prev=>({...prev,[key]:{field,asc:order.field===field?!order.asc:['name','rank','conceded'].includes(field)}}))}>{label}{order.field===field?(order.asc?' ↑':' ↓'):' ↕'}</button></th>;
+      const heading=(label,field)=><th aria-sort={order.field===field?(order.asc?'ascending':'descending'):'none'}><button type="button" style={{border:0,background:'transparent',color:'inherit',font:'inherit',padding:0,whiteSpace:'nowrap',cursor:'pointer',textAlign:'inherit'}} onClick={()=>setTableOrders(prev=>({...prev,[key]:{field,asc:order.field===field?!order.asc:['name','rank','conceded'].includes(field)}}))}>{label}</button></th>;
       return <table>
 <thead>
 <tr>
@@ -295,7 +295,7 @@ export default function Page() {
 <tbody>{ordered.map(s => <tr key={s.player_id}>
 <td>{positions.get(s.player_id)}</td>
 <td>
-<button style={{padding:0,border:0,background:"transparent",color:"inherit",fontWeight:700,textDecoration:"underline"}} onClick={()=>setStatsPlayer(s.player_id)}>{s.name}</button>{isSeason && <small className="sub">{s.days} spilledage</small>}</td>
+<button style={{padding:0,border:0,background:"transparent",color:"inherit",fontWeight:700,textDecoration:"underline",fontSize:"inherit",textAlign:"left",minHeight:0,whiteSpace:"normal"}} onClick={()=>setStatsPlayer(s.player_id)}>{s.name}</button>{isSeason && <small className="sub">{s.days} spilledage</small>}</td>
 <td>{s.matches}</td>
 <td>
 <b>{s.points}</b>
