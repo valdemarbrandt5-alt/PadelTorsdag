@@ -2,7 +2,7 @@
 import { useEffect, useState, useRef } from 'react';
 import QRCode from 'qrcode';
 import { createClient } from '@supabase/supabase-js';
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, db = url && key ? createClient(url, key) : null;
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, db = url && key ? createClient(url, key, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}) : null;
 const date = s => new Date(s + 'T12:00:00').toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' });
 const sort = (a, b) => b.points - a.points || b.difference - a.difference || b.scored - a.scored;
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) {
@@ -125,7 +125,7 @@ export default function Page() {
     useEffect(() => { if (!db) {
         Y(true);
         return;
-    } (async()=>{const u=new URL(window.location.href);if(u.searchParams.get("invite")==="1"){await db.auth.signOut({scope:"local"});u.searchParams.delete("invite");window.history.replaceState({},"",u.href);}const {data}=await db.auth.getSession();S(data.session);Y(true);})(); const { data: { subscription } } = db.auth.onAuthStateChange((_, s) => S(s)); return () => subscription.unsubscribe(); }, []);
+    } (async()=>{const u=new URL(window.location.href);if(u.searchParams.get("invite")==="1"){u.searchParams.delete("invite");window.history.replaceState({},"",u.href);}const {data}=await db.auth.getSession();S(data.session);Y(true);})(); const { data: { subscription } } = db.auth.onAuthStateChange((_, s) => S(s)); return () => subscription.unsubscribe(); }, []);
     useEffect(() => { if (!session)
         return; load(); const timer = setInterval(load, 5000); const resume = () => { if (!document.hidden) load(); }; document.addEventListener("visibilitychange", resume); window.addEventListener("focus", resume); return () => { clearInterval(timer); document.removeEventListener("visibilitychange", resume); window.removeEventListener("focus", resume); }; }, [session]);
     useEffect(() => { if (!session) {
