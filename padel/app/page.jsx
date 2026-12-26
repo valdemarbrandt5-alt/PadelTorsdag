@@ -5,6 +5,51 @@ import { createClient } from '@supabase/supabase-js';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, db = url && key ? createClient(url, key, {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}) : null;
 const date = s => new Date(s + 'T12:00:00').toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' });
 const sort = (a, b) => b.points - a.points || b.difference - a.difference || b.scored - a.scored;
+
+// Native Clock alarms are scheduled by a user-installed Apple Shortcut, not by the PWA.
+const PADEL_SHORTCUT = 'Torsdags Padel';
+const shortcutShareURL = process.env.NEXT_PUBLIC_PADEL_SHORTCUT_URL || '';
+const padelShortcutShare = /^https:\/\/www\.icloud\.com\/shortcuts\/[a-zA-Z0-9]+\/?$/.test(shortcutShareURL) ? shortcutShareURL : '';
+function padelShortcutURL(times) {
+    return 'shortcuts://run-shortcut?name='+encodeURIComponent(PADEL_SHORTCUT)+'&input=text&text='+encodeURIComponent(times.join('\n'));
+}
+function padelNativeAlarmTimes(day, draft, now = new Date()) {
+    if (!day || !['planned','active'].includes(day.status)) throw Error('Vælg en aktiv eller planlagt spilledag.');
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
+    const today = parts.year+'-'+parts.month+'-'+parts.day, time = parts.hour+':'+parts.minute;
+    const two = n=>String(n).padStart(2,'0');
+    const deviceDate = now.getFullYear()+'-'+two(now.getMonth()+1)+'-'+two(now.getDate());
+    const deviceTime = two(now.getHours())+':'+two(now.getMinutes());
+    if (day.play_date !== today) throw Error('iPhone alarmer kan først oprettes på selve spilledagen.');
+    if (deviceDate !== today || deviceTime !== time) throw Error('Indstil iPhone til dansk lokaltid før du opretter alarmer.');
+    const saved = day.round_alarms;
+    const signature = list=>JSON.stringify(list.map(a=>[Number(a.round),a.time,a.enabled===true]).sort((a,b)=>a[0]-b[0]));
+    if (!Array.isArray(saved) || saved.length !== day.rounds || signature(saved)!==signature(draft)) throw Error('Gem dine rundetider først.');
+    const enabled = saved.filter(a=>a.enabled===true);
+    if (enabled.some(a=>!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(a.time))) throw Error('Kontrollér de aktive rundetider.');
+    const times = enabled.map(a=>a.time).filter(t=>t>time).sort();
+    if (!times.length) throw Error('Der er ingen aktive alarmer tilbage i dag.');
+    if (new Set(times).size!==times.length) throw Error('Giv de aktive runder forskellige alarmtidspunkter.');
+    return times;
+}
+function IPhoneAlarmGuide({onTest}) {
+    return <details>
+        <summary>Opsæt iPhone alarmer (kun første gang)</summary>
+        {padelShortcutShare?<p><a className="v2subscribe" href={padelShortcutShare}>Tilføj genvej til iPhone</a>Åbn linket, tryk Tilføj genvej og test alarmen nedenfor.</p>:<p>Har du modtaget et iCloud-link fra arrangøren? Åbn det og tryk Tilføj genvej. Ellers skal én spiller lave genvejen nedenfor og dele den.</p>}
+        <ol style={{paddingLeft:23,lineHeight:1.55}}>
+            <li>Åbn <a href="shortcuts://create-shortcut">Genveje på iPhone</a> og opret en genvej. Navngiv den præcis <b>{PADEL_SHORTCUT}</b>.</li>
+            <li>Tilføj handlingen <b>Opdel tekst</b> (Split Text). Vælg variablen <b>Genvejsinput</b> som tekst, og vælg <b>Nye linjer</b> som separator. Hvis Genvejsinput ikke vises, slå Vis i delingsark til under genvejens oplysninger og vælg Tekst som input. Vælg Stop, hvis der ikke er input.</li>
+            <li>Tilføj <b>Gentag med hvert element</b> (Repeat with Each) med resultatet fra Opdel tekst som input.</li>
+            <li>Inde i gentagelsen: Tilføj <b>Hent datoer fra input</b> (Get Dates from Input) med <b>Gentagelseselement</b> som input. Tilføj derefter <b>Hent emne fra liste</b> (Get Item from List), vælg første emne fra datoerne.</li>
+            <li>Stadig inde i gentagelsen: Tilføj <b>Opret alarm</b> (Create Alarm / Add Alarm) fra Ur. Vælg første dato som tidspunkt, navngiv alarmen <b>{PADEL_SHORTCUT}</b>, vælg ingen gentagelse og slå snooze fra.</li>
+            <li>Gem genvejen. Gå tilbage hertil, tryk på testknappen og tillad adgang, hvis iPhone spørger. Kontrollér i Ur, at alarmen er oprettet, lås telefonen og lyt. Slet testalarmen bagefter.</li>
+        </ol>
+        <button type="button" className="wide" onClick={onTest}>Test alarm om 2 minutter</button>
+        <p>Del den fungerende genvej fra Genvejes delingsmenu med et iCloud-link. De andre skal blot åbne linket og trykke Tilføj genvej. Navnet skal være det samme.</p>
+        <small>Juster alarmlyden i Ur og lydstyrken i Indstillinger → Lyde og haptisk feedback. Genvejen kan ikke selv styre lydstyrken. <a href="https://support.apple.com/da-dk/118444" target="_blank" rel="noreferrer">Apples alarmvejledning</a>.</small>
+    </details>;
+}
+
 function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) {
     let j = Math.floor(Math.random() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
@@ -141,6 +186,16 @@ export default function Page() {
     useEffect(()=>{if(!day)return;setTimingStart(clock(day.starts_at));setTimingEnd(clock(day.ends_at)||'20:00');setAlarmDraft(day.round_alarms?.length===day.rounds?day.round_alarms:Array.from({length:day.rounds},(_,i)=>({round:i+1,time:['17:30','18:00','18:30','19:00'][i],enabled:true})));},[day?.id,day?.starts_at,day?.ends_at,JSON.stringify(day?.round_alarms)]);
     useEffect(()=>{if(!day||!['planned','active'].includes(day.status))return;const timer=setInterval(()=>{const n=new Date();const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(n);if(local!==day.play_date)return;for(const a of day.round_alarms||[]){const k=day.id+':'+a.round+':'+a.time;if(a.enabled&&clock(n)===a.time&&!fired.current.has(k)&&alarmAudio.current?.state==='running'){fired.current.add(k);const ctx=alarmAudio.current;for(let i=0;i<5;i++){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.value=.18;o.connect(g);g.connect(ctx.destination);o.start(ctx.currentTime+i*.5);o.stop(ctx.currentTime+i*.5+.35);}try{navigator.vibrate?.([300,150,300]);}catch{}M('Runde '+a.round+' er slut!');}}},1000);return()=>clearInterval(timer);},[day]);
     async function enableAlarm(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Lyd understøttes ikke');alarmAudio.current ||= new AC();await alarmAudio.current.resume();M('Alarmlyd aktiveret mens appen er åben');}catch(e){M(e.message);}}
+    function openNativeAlarms(){
+        try{
+            const times=padelNativeAlarmTimes(day,alarmDraft);
+            window.location.href=padelShortcutURL(times);
+        }catch(e){M(e.message);}
+    }
+    function testNativeAlarm(){
+        const t=new Date(Date.now()+120000);
+        window.location.href=padelShortcutURL([String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0')]);
+    }
     function normalizePhone(value) { let digits = value.replace(/\D/g, ''); if (digits.length === 12 && digits.startsWith('0045')) digits = digits.slice(4); if (digits.length === 10 && digits.startsWith('45')) digits = digits.slice(2); return digits.length === 8 ? digits : ''; }
     async function login(e) {
  e.preventDefault(); await action(async()=>{
@@ -348,7 +403,14 @@ export default function Page() {
 <div className="slots">{[3, 4].map(r => <button key={r} className={rounds === r ? 'selected' : ''} onClick={() => R(r)}>{r} runder</button>)}</div>
 <button className="primary wide" disabled={busy || !newDate} onClick={createDay}>Opret spilledag</button>
 </details>{screen==='home'&&<div className="v2home">{requests.length>0&&<div role="region" aria-label="Profilgodkendelser" style={{background:'#fff',border:'1px solid #cbd9b9',borderRadius:16,padding:16,marginBottom:16}}><h3 style={{marginTop:0}}>Nye profiler ({requests.length})</h3>{requests.map(r=><div key={r.user_id} style={{padding:'12px 0',borderTop:'1px solid #e5e7df'}}><b>{name(r.player_id)}</b><small className="sub">{r.email}</small><button className="primary wide" disabled={busy} onClick={()=>action(async()=>{await rpc('approve_profile',{p_user:r.user_id});await load();})}>Godkend profil</button></div>)}</div>}<h2>Kommende spilledage</h2>{days.filter(d=>['planned','active'].includes(d.status)).sort((a,b)=>a.play_date.localeCompare(b.play_date)).map(d=>{const status=(data.registrations||[]).find(r=>r.day_id===d.id&&r.player_id===myMember)?.status;const dt=new Date(d.play_date+'T12:00:00');return <article className="v2day" key={d.id}><button className="v2dayhead" onClick={()=>openDay(d)}><span className="v2date"><small>{dt.toLocaleDateString('da-DK',{month:'short'}).toUpperCase()}</small><strong>{dt.getDate()}</strong></span><span className="v2info"><b>{date(d.play_date)}</b><span>{clock(d.starts_at)} til {clock(d.ends_at)}</span><span className={status==='registered'?'v2yesText':'v2status'}>{status==='registered'?'✓ Du er tilmeldt':status==='waitlisted'?'På venteliste':['declined','withdrawn'].includes(status)?'Du har meldt afbud':'Afventer dit svar'}</span></span><span aria-hidden="true">›</span></button>{d.status==='planned'&&<div className="v2actions">{[['registered','✓ Kan'],['declined','× Kan ikke']].map(([value,label])=><button key={value} className={(value==='registered'?'v2yes':'v2no')+(status===value?' chosen':'')} disabled={busy} aria-pressed={status===value} onClick={()=>action(async()=>{await rpc('set_registration',{p_day:d.id,p_player:myMember,p_status:value});await load();})}>{label}</button>)}</div>}</article>})}{!calendarConnected&&<div className="v2calendar"><button className="v2dayhead" onClick={()=>action(async()=>{const token=await rpc('my_calendar_token');const link=window.location.origin+'/api/calendar/'+token;setCalendarLink(link);})}><span aria-hidden="true">▣</span><span className="v2info"><b>Tilslut min kalender</b><span>Få dine spilledage automatisk</span></span><span>›</span></button>{calendarLink&&<><a className="v2subscribe" onClick={rememberCalendar} href={calendarLink.replace(/^https?:/, 'webcal:')}>Åbn Apple Kalender</a><button onClick={()=>navigator.clipboard.writeText(calendarLink).then(()=>M('Kalenderadresse kopieret')).catch(()=>M('Kunne ikke kopiere'))}>Kopiér kalenderadresse</button><small>Bekræft abonnementet i Kalender. Opdateringer kan være forsinkede.</small></>}</div>}</div>}{screen==='more'&&<>{!installHidden&&<button className="wide" onClick={showInstall}>Installation på telefonen</button>}<div className="v2calendar"><button className="v2dayhead" onClick={()=>action(async()=>{const token=await rpc('my_calendar_token');const link=window.location.origin+'/api/calendar/'+token;setCalendarLink(link);})}><span aria-hidden="true">▣</span><span className="v2info"><b>Tilslut kalender igen</b><span>Få dine spilledage automatisk</span></span><span>›</span></button>{calendarLink&&<><a className="v2subscribe" onClick={rememberCalendar} href={calendarLink.replace(/^https?:/, 'webcal:')}>Åbn Apple Kalender</a><button onClick={()=>navigator.clipboard.writeText(calendarLink).then(()=>M('Kalenderadresse kopieret')).catch(()=>M('Kunne ikke kopiere'))}>Kopiér kalenderadresse</button><small>Bekræft abonnementet i Kalender. Opdateringer kan være forsinkede.</small></>}</div><button onClick={()=>db.auth.signOut()}>Log ud</button><button className="wide" onClick={()=>H(true)}>Spillehistorik</button>{days.filter(d=>d.status==='planned').map(d=><div className="historyrow" key={d.id}><span>{date(d.play_date)}</span><button onClick={()=>removeDay(d)}>Slet</button></div>)}</>}{screen==='day' && day && <div className="practical">
-<h3>Praktisk</h3><p>{clock(day.starts_at)} til {clock(day.ends_at)}</p>{['planned','active'].includes(day.status)&&<details><summary>Spilletider og rundealarmer</summary><label>Fra<input type="time" value={timingStart} onChange={e=>setTimingStart(e.target.value)}/></label><label>Til<input type="time" value={timingEnd} onChange={e=>setTimingEnd(e.target.value)}/></label>{alarmDraft.map((a,i)=><div className="historyrow" key={a.round}><span>Runde {a.round}</span><input type="time" value={a.time} onChange={e=>setAlarmDraft(old=>old.map((x,j)=>j===i?{...x,time:e.target.value}:x))}/><input aria-label="Aktiv alarm" type="checkbox" checked={a.enabled} onChange={e=>setAlarmDraft(old=>old.map((x,j)=>j===i?{...x,enabled:e.target.checked}:x))}/></div>)}<button disabled={busy} onClick={saveTiming}>Gem tider</button><button onClick={enableAlarm}>Aktivér alarmlyd</button><small>Hold appen åben for alarmlyd.</small></details>}
+<h3>Praktisk</h3><p>{clock(day.starts_at)} til {clock(day.ends_at)}</p>{['planned','active'].includes(day.status)&&<details><summary>Spilletider og rundealarmer</summary><label>Fra<input type="time" value={timingStart} onChange={e=>setTimingStart(e.target.value)}/></label><label>Til<input type="time" value={timingEnd} onChange={e=>setTimingEnd(e.target.value)}/></label>{alarmDraft.map((a,i)=><div className="historyrow" key={a.round}><span>Runde {a.round}</span><input type="time" value={a.time} onChange={e=>setAlarmDraft(old=>old.map((x,j)=>j===i?{...x,time:e.target.value}:x))}/><input aria-label="Aktiv alarm" type="checkbox" checked={a.enabled} onChange={e=>setAlarmDraft(old=>old.map((x,j)=>j===i?{...x,enabled:e.target.checked}:x))}/></div>)}<button disabled={busy} onClick={saveTiming}>Gem tider</button><button onClick={enableAlarm}>Aktivér alarmlyd i appen</button><small>Hold appen åben for alarmlyd.</small></details>}
+{['planned','active'].includes(day.status)&&installPlatform==='ios'&&<div className="v2calendar" style={{margin:'12px 0'}}>
+<h3 style={{marginTop:0}}>iPhone rundealarmer</h3>
+<p>Brug iPhones Ur, så alarmerne også ringer, når Padel er lukket.</p>
+<button type="button" className="primary wide" disabled={busy} onClick={openNativeAlarms}>Opret iPhone alarmer</button>
+<small>På spilledagen: Gem først eventuelle ændringer. Opret alarmerne én gang og kontrollér dem i Ur. Hvis tiderne ændres, skal gamle Torsdags Padel alarmer slettes i Ur, før du opretter nye. Genvejen sletter ikke dine alarmer automatisk. Tjek også, at ingen af tiderne er passeret, mens du opretter alarmerne.</small>
+<IPhoneAlarmGuide onTest={testNativeAlarm}/>
+</div>}
 
 <button className="wide" onClick={copyResponses}>Kopiér tilmeldingsoversigt</button>{myMember==='57e76079-4fb3-48ae-9925-80f47baad613'&&<details><summary>Send tilmeldingsliste</summary><button className="wide" onClick={()=>mailList(false)}>Mail til tilmeldte</button><button className="wide" onClick={()=>mailList(true)}>Mail til alle faste spillere</button></details>}
 {myMember==='2c24de5d-d011-4509-bd48-9fe0904a41a8'&&<details>
