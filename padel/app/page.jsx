@@ -121,10 +121,45 @@ export default function Page() {
     useEffect(()=>{setCalendarConnected(false);setCalendarLink('');if(myMember){try{setCalendarConnected(localStorage.getItem('padel-calendar-'+myMember)==='1');}catch{}}},[myMember]);
     function rememberCalendar(){setCalendarConnected(true);try{localStorage.setItem('padel-calendar-'+myMember,'1');}catch{}}
     async function load() { const membership = await db.from('memberships').select('player_id').maybeSingle(); MM(membership.data?.player_id || null); const req = await db.rpc('list_profile_requests'); RQ(req.data || []); const tables = ['players', 'seasons', 'play_days', 'season_standings', 'matches', 'registrations', 'payments', 'payment_requests']; const results = await Promise.all(tables.map(t => db.from(t).select('*'))); D(Object.fromEntries(tables.map((t, i) => [t, results[i].data || []]))); if (membership.error) M('Medlemsprofil: '+membership.error.message); else if (membership.data && results.some(x => x.error)) M(results.find(x => x.error).error.message); Q(s => s || results[1].data?.find(x => x.year === 2026 && x.half === 2)?.id || results[1].data?.[0]?.id || ''); }
-    useEffect(() => { if (!db) {
-        Y(true);
-        return;
-    } (async()=>{const u=new URL(window.location.href);if(u.searchParams.get("invite")==="1"){u.searchParams.delete("invite");window.history.replaceState({},"",u.href);}const {data}=await db.auth.getSession();S(data.session);Y(true);})(); const { data: { subscription } } = db.auth.onAuthStateChange((_, s) => S(s)); return () => subscription.unsubscribe(); }, []);
+    useEffect(() => {
+        if (!db) {
+            Y(true);
+            return;
+        }
+        let active = true;
+        let subscription;
+        async function initializeAuth() {
+            const u = new URL(window.location.href);
+            const invited = u.searchParams.get('invite') === '1';
+            if (invited) {
+                try {
+                    const { error } = await db.auth.signOut({ scope: 'local' });
+                    if (error) throw error;
+                } catch {
+                    if (active) {
+                        M('Kunne ikke logge ud. Genindlæs siden for at prøve igen.');
+                        Y(true);
+                    }
+                    return;
+                }
+                if (!active) return;
+                u.searchParams.delete('invite');
+                window.history.replaceState(window.history.state, '', u.href);
+                S(null);
+                Y(true);
+            }
+            subscription = db.auth.onAuthStateChange((event, session) => {
+                if (!active || (invited && event === 'INITIAL_SESSION')) return;
+                S(session);
+                Y(true);
+            }).data.subscription;
+        }
+        initializeAuth();
+        return () => {
+            active = false;
+            subscription?.unsubscribe();
+        };
+    }, []);
     useEffect(() => { if (!session)
         return; load(); const timer = setInterval(load, 5000); const resume = () => { if (!document.hidden) load(); }; document.addEventListener("visibilitychange", resume); window.addEventListener("focus", resume); return () => { clearInterval(timer); document.removeEventListener("visibilitychange", resume); window.removeEventListener("focus", resume); }; }, [session]);
     useEffect(() => { if (!session) {
