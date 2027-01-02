@@ -10,3 +10,4 @@
 .mobilepay-button:hover{background:#4564eb;}
 
 .paymentCompact label{display:block;margin-top:12px}.paymentCompact .mobilepay-button{margin:6px 0}.paymentCompact h4{margin-bottom:4px}.paymentCompact small{color:#53604c}
+.restList{background:#f5f6ef;border:1px solid #dce0d4;border-radius:10px;padding:10px 12px;color:#40523a;font-weight:650}
