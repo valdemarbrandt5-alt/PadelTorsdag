@@ -216,20 +216,14 @@ export default function Page() {
     async function refreshDay(id) { await load(); const [d, m] = await Promise.all([db.from('play_days').select('*').eq('id', id).single(), db.from('matches').select('*').eq('day_id', id).order('round').order('court')]); if (d.error || m.error)
         throw d.error || m.error; J(d.data); G(m.data); }
     const regs = (data.registrations || []).filter(r => r.day_id === day?.id), registered = regs.filter(r => r.status === 'registered');
-    const seedRanking = new Map((data.season_standings || []).filter(s => s.season_id === day?.season_id).map(s => [s.player_id, s]));
-    const suggestedTop = registered.map(r => r.player_id).sort((a,b) => {
-        const x = seedRanking.get(a), y = seedRanking.get(b);
-        if (x && !y) return -1;
-        if (!x && y) return 1;
-        return (x && y ? sort(x,y) : 0) || name(a).localeCompare(name(b),'da') || a.localeCompare(b);
-    }).slice(0,4);
-    const seedKey = JSON.stringify([day?.id, registered.map(r=>r.player_id).sort(), suggestedTop]);
+    const [suggestedTop,setSuggestedTop] = useState([]);
+    const seedKey = JSON.stringify([day?.id, registered.map(r=>r.player_id).sort()]);
     useEffect(() => {
         if (day?.status !== 'planned') return;
-        if (registered.length<=8) { U([...suggestedTop,...Array(8-suggestedTop.length).fill('')]); return; }
         let live=true;
+        setSuggestedTop([]);
         db.rpc('ranked_top_four',{p_day:day.id}).then(({data,error})=>{
-            if(live&&data&&!error)U([...data,...Array(8-data.length).fill('')]);
+            if(live&&data&&!error){setSuggestedTop(data);U([...data,...Array(8-data.length).fill('')]);}
         });
         return()=>{live=false;};
     }, [seedKey, day?.status]);
@@ -388,7 +382,7 @@ export default function Page() {
 <select value={guest} onChange={e => SG(e.target.value)}>
 <option value="">Vælg gæst</option>{players.filter(p => !p.archived_at && !p.fixed_member && !regs.some(r => r.player_id === p.id && r.invited_by)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
 <button disabled={!guest || busy} onClick={inviteGuest}>Inviter gæst</button></details>
-<details open={registered.length>=8}><summary>Lav kampprogram</summary><h4>Top 4</h4><small className="muted">Valgt ud fra sæsonstillingen. Ved præcis 8 tilmeldte kan valget ændres manuelt.</small>{registered.length===8&&<button type="button" onClick={()=>U([...suggestedTop,...Array(8-suggestedTop.length).fill('')])}>Brug automatisk Top 4</button>}
+<details open={registered.length>=8}><summary>Lav kampprogram</summary><h4>Top 4</h4><small className="muted">Valgt ud fra den senest afsluttede spilledag i klubben. Ved præcis 8 tilmeldte kan valget ændres manuelt.</small>{registered.length===8&&<button type="button" disabled={suggestedTop.length<4} onClick={()=>U([...suggestedTop,...Array(8-suggestedTop.length).fill('')])}>Brug automatisk Top 4</button>}
 {registered.length>4+4*day.rounds&&<p className="notice">Der er flere tilmeldte end ledige spillepladser på tværs af runderne. Nogle vil hvile hele dagen.</p>}
 <div className="slots">{slots.slice(0, 4).map((id, i) => <select key={i} value={id} disabled={registered.length>8} onChange={e => U(s => s.map((x, j) => j === i ? e.target.value : x))}>
 <option value="">Spiller {i + 1}</option>{registered.filter(r => r.player_id === id || !slots.includes(r.player_id)).map(r => <option key={r.player_id} value={r.player_id}>{name(r.player_id)}</option>)}</select>)}</div>
