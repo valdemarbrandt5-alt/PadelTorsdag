@@ -225,7 +225,13 @@ export default function Page() {
     }).slice(0,4);
     const seedKey = JSON.stringify([day?.id, registered.map(r=>r.player_id).sort(), suggestedTop]);
     useEffect(() => {
-        if (day?.status === 'planned') U([...suggestedTop, ...Array(8-suggestedTop.length).fill('')]);
+        if (day?.status !== 'planned') return;
+        if (registered.length<=8) { U([...suggestedTop,...Array(8-suggestedTop.length).fill('')]); return; }
+        let live=true;
+        db.rpc('ranked_top_four',{p_day:day.id}).then(({data,error})=>{
+            if(live&&data&&!error)U([...data,...Array(8-data.length).fill('')]);
+        });
+        return()=>{live=false;};
     }, [seedKey, day?.status]);
     async function calendar(target = day) { const stamp = v => new Date(v).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Torsdags Padel//DA', 'BEGIN:VEVENT', 'UID:' + target.id + '@torsdagspadel', 'DTSTAMP:' + stamp(new Date()), 'DTSTART:' + stamp(target.starts_at), 'DTEND:' + stamp(target.ends_at || new Date(new Date(target.starts_at).getTime()+10800000)), 'SUMMARY:Padel', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'); const file = new File([content], 'padel-'+target.play_date+'.ics', {type:'text/calendar'}); if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return;}catch(e){if(e.name==='AbortError')return;}} const u = URL.createObjectURL(file); const a = document.createElement('a'); a.href = u; a.download = 'padel-'+target.play_date+'.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
     function saveContact() { action(async () => { await rpc('update_player_contact', { p_player: contact.id, p_email: contact.email || null, p_phone: contact.phone || null }); C(null); await load(); }); }
@@ -250,7 +256,7 @@ export default function Page() {
     } await load(); M('Spilledag slettet'); }); }
     function changeDeadline() { action(async () => { if (!deadlineInput)
         throw Error('Vælg en frist'); await rpc('change_deadline', { p_day: day.id, p_deadline: new Date(deadlineInput).toISOString() }); await refreshDay(day.id); }); }
-    function generate() { action(async () => { await rpc('start_tournament', { p_day: day.id, p_top4: slots.slice(0, 4) }); await refreshDay(day.id); F({}); V(0); T('Kampprogram'); }); }
+    function generate() { action(async () => { const top4=registered.length>8?await rpc('ranked_top_four',{p_day:day.id}):slots.slice(0,4); await rpc('start_tournament', { p_day: day.id, p_top4: top4 }); await refreshDay(day.id); F({}); V(0); T('Kampprogram'); }); }
     function save(g) { action(async () => { let a = draft[g.id]?.a ?? g.score_a, b = draft[g.id]?.b ?? g.score_b; if (!/^\d+$/.test(String(a)) || !/^\d+$/.test(String(b)))
         throw Error('Indtast begge resultater som hele tal.'); await rpc('save_match_result', { p_match: g.id, p_score_a: Number(a), p_score_b: Number(b) }); await refreshDay(day.id); F(f => { let n = { ...f }; delete n[g.id]; return n; }); SV(v => ({ ...v, [g.id]: true })); setTimeout(() => SV(v => ({ ...v, [g.id]: false })), 2500); }); }
     function finish() { action(async () => { await rpc('finish_play_day', { p_day: day.id }); await refreshDay(day.id); Q(day.season_id); T('Sæson'); }); }
@@ -382,9 +388,9 @@ export default function Page() {
 <select value={guest} onChange={e => SG(e.target.value)}>
 <option value="">Vælg gæst</option>{players.filter(p => !p.archived_at && !p.fixed_member && !regs.some(r => r.player_id === p.id && r.invited_by)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
 <button disabled={!guest || busy} onClick={inviteGuest}>Inviter gæst</button></details>
-<details open={registered.length>=8}><summary>Lav kampprogram</summary><h4>Top 4</h4><small className="muted">Valgt automatisk ud fra sæsonstillingen. Kan ændres manuelt.</small><button type="button" onClick={()=>U([...suggestedTop,...Array(8-suggestedTop.length).fill('')])}>Brug automatisk Top 4</button>
+<details open={registered.length>=8}><summary>Lav kampprogram</summary><h4>Top 4</h4><small className="muted">Valgt ud fra sæsonstillingen. Ved præcis 8 tilmeldte kan valget ændres manuelt.</small>{registered.length===8&&<button type="button" onClick={()=>U([...suggestedTop,...Array(8-suggestedTop.length).fill('')])}>Brug automatisk Top 4</button>}
 {registered.length>4+4*day.rounds&&<p className="notice">Der er flere tilmeldte end ledige spillepladser på tværs af runderne. Nogle vil hvile hele dagen.</p>}
-<div className="slots">{slots.slice(0, 4).map((id, i) => <select key={i} value={id} onChange={e => U(s => s.map((x, j) => j === i ? e.target.value : x))}>
+<div className="slots">{slots.slice(0, 4).map((id, i) => <select key={i} value={id} disabled={registered.length>8} onChange={e => U(s => s.map((x, j) => j === i ? e.target.value : x))}>
 <option value="">Spiller {i + 1}</option>{registered.filter(r => r.player_id === id || !slots.includes(r.player_id)).map(r => <option key={r.player_id} value={r.player_id}>{name(r.player_id)}</option>)}</select>)}</div>
 <h4>Lige under</h4>
 <p>{registered.filter(r => !slots.slice(0, 4).includes(r.player_id)).map(r => name(r.player_id)).join(', ')}</p>
